@@ -32,11 +32,11 @@ def pad_to_square(img, padding_color=(0, 0, 0)):
     if width == height:
         return img.copy()
 
-    # Determine padding for left/right or top/bottom
-    if width > height:
-        padding = (0, (width - height) // 2, 0, (width - height) // 2)
-    else:
-        padding = ((height - width) // 2, 0, (height - width) // 2, 0)
+    # Keep the extra pixel on the right or bottom when the difference is odd.
+    side = max(width, height)
+    left = (side - width) // 2
+    top = (side - height) // 2
+    padding = (left, top, side - width - left, side - height - top)
     
     # Expand the image with the specified padding color
     new_img = ImageOps.expand(img, padding, fill=padding_color)
