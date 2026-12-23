@@ -7,6 +7,7 @@ from functools import partial
 from glob import glob
 from PIL import Image, ImageOps
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from transformers import AutoProcessor
 from transformers import AutoModel
 import cv2
@@ -100,12 +101,8 @@ def extract_frames(video_path, output_dir, fps=8, image_format="jpg"):
         output_template
     ]
     
-    try:
-        # Run the command and check for errors
-        subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        print(f"Frame extraction completed. Frames saved in: {output_dir}")
-    except subprocess.CalledProcessError as e:
-        print("Error occurred during frame extraction:", e)
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    print(f"Frame extraction completed. Frames saved in: {output_dir}")
 
 def compute_embeddings(eq_videos, model, device="cuda:0"):
     """
@@ -386,17 +383,19 @@ def extract_video_features(video_path, feature_type, temp_dir):
         name = os.path.splitext(os.path.basename(video_path))[0]
 
         print(f"Extracting frames from {name}...")
-        os.makedirs(os.path.join(temp_dir, "frames"), exist_ok=True)
-        frames_eq_path = os.path.join(temp_dir, "frames", name + "_eq")
-        extract_frames(video_path, frames_eq_path, fps=8, image_format="jpg")
+        os.makedirs(temp_dir, exist_ok=True)
+        # Keep previous runs' frames out of both views, even for the same video name.
+        with TemporaryDirectory(dir=temp_dir) as frames:
+            frames_eq_path = os.path.join(frames, "eq")
+            extract_frames(video_path, frames_eq_path, fps=8, image_format="jpg")
 
-        frames_fov_path = os.path.join(temp_dir, "frames", name + "_fov")
-        convert_equirect_to_frontview(frames_eq_path, frames_fov_path)
+            frames_fov_path = os.path.join(frames, "fov")
+            convert_equirect_to_frontview(frames_eq_path, frames_fov_path)
 
-        print(f"processing frames...")
-        processor = AutoProcessor.from_pretrained("facebook/metaclip-h14-fullcc2.5b")
-        eq_videos = process_frames_directory(frames_eq_path, processor, fps=8)
-        fov_videos = process_frames_directory(frames_fov_path, processor, fps=8)
+            print(f"processing frames...")
+            processor = AutoProcessor.from_pretrained("facebook/metaclip-h14-fullcc2.5b")
+            eq_videos = process_frames_directory(frames_eq_path, processor, fps=8)
+            fov_videos = process_frames_directory(frames_fov_path, processor, fps=8)
 
         del processor
         torch.cuda.empty_cache()
@@ -428,10 +427,7 @@ def extract_video_features(video_path, feature_type, temp_dir):
             ]
             
             for future in as_completed(futures):
-                try:
-                    result = future.result()
-                except Exception as e:
-                    print(f"Task failed: {e}")
+                future.result()
     else:
         raise ValueError(f"Unsupported feature type: {feature_type}")
 
