@@ -4,7 +4,7 @@ import numpy as np
 import multiprocessing as mp
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
 from functools import partial
-from glob import glob
+from glob import escape, glob
 from PIL import Image, ImageOps
 from pathlib import Path
 from transformers import AutoProcessor
@@ -58,7 +58,8 @@ def process_frames_directory(frames_dir,processor, fps=8):
     Processes all frame images in a given directory in parallel.
     """
     max_workers = 4
-    image_paths = sorted(glob(os.path.join(frames_dir, '*.jpg')))
+    # The directory includes user-supplied names such as clip[1].
+    image_paths = sorted(glob(os.path.join(escape(os.fspath(frames_dir)), '*.jpg')))
     if not image_paths:
         raise ValueError(f"No jpg images found in {frames_dir}")
 
