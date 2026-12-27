@@ -256,8 +256,9 @@ def generate_diffusion_cond(
 def build_mask(sample_size, mask_args):
     maskstart = math.floor(mask_args["maskstart"]/100.0 * sample_size)
     maskend = math.ceil(mask_args["maskend"]/100.0 * sample_size)
-    softnessL = round(mask_args["softnessL"]/100.0 * sample_size)
-    softnessR = round(mask_args["softnessR"]/100.0 * sample_size)
+    width = max(0, maskend - maskstart)
+    softnessL = min(width, round(mask_args["softnessL"]/100.0 * sample_size))
+    softnessR = min(width, round(mask_args["softnessR"]/100.0 * sample_size))
     marination = mask_args["marination"]
     # use hann windows for softening the transition (i don't know if this is correct)
     hannL = torch.hann_window(softnessL*2, periodic=False)[:softnessL]
@@ -266,7 +267,9 @@ def build_mask(sample_size, mask_args):
     mask = torch.zeros((sample_size))
     mask[maskstart:maskend] = 1
     mask[maskstart:maskstart+softnessL] = hannL
-    mask[maskend-softnessR:maskend] = hannR
+    # Where the two fades overlap, keep the smaller weight at each sample.
+    right = mask[maskend-softnessR:maskend]
+    mask[maskend-softnessR:maskend] = torch.minimum(right, hannR)
     # marination finishes the inpainting early in the denoising schedule, and lets audio get changed in the final rounds
     if marination > 0:        
         mask = mask * (1-marination) 
